@@ -1,0 +1,19 @@
+# Results
+
+Thinking minus standard TabPFN-4 on the same test rows. Positive gain means Thinking is better (higher AUC, lower RMSE).
+
+| dataset | effort | seed | rows | metric | standard | Thinking | gain [95% CI] | fit (server s) | tokens std / Thinking |
+|---|---|---|---:|---|---:|---:|---|---:|---:|
+| credit-g | micro | 0 | 750 | roc_auc | 0.7989 | 0.8031 | +0.0043 [-0.0058, +0.0142] | 22 | 12,000 / 27,966 |
+| blood-transfusion | micro | 0 | 561 | roc_auc | 0.7424 | 0.7392 | -0.0032 [-0.0107, +0.0040] | 17 | 12,000 / 24,072 |
+| blood-transfusion | micro | 1 | 561 | roc_auc | 0.7818 | 0.7819 | +0.0002 [-0.0087, +0.0087] | 30 | 12,000 / 34,323 |
+| blood-transfusion | micro | 2 | 561 | roc_auc | 0.8146 | 0.8082 | -0.0064 [-0.0174, +0.0045] | 15 | 12,000 / 22,004 |
+| credit-g | micro | 1 | 750 | roc_auc | 0.8390 | 0.8384 | -0.0006 [-0.0085, +0.0072] | 22 | 12,000 / 27,942 |
+| credit-g | micro | 2 | 750 | roc_auc | 0.8063 | 0.8045 | -0.0018 [-0.0094, +0.0054] | 22 | 12,000 / 28,139 |
+| bioresponse | micro | 0 | 2,813 | roc_auc | 0.8940 | 0.8971 | +0.0031 [+0.0003, +0.0064] | 296 | 12,000 / 259,832 |
+| bioresponse | micro | 1 | 2,813 | roc_auc | 0.8879 | 0.8909 | +0.0029 [-0.0003, +0.0061] | 295 | 12,000 / 258,885 |
+| bioresponse | micro | 2 | 2,813 | roc_auc | 0.8892 | 0.8919 | +0.0028 [-0.0000, +0.0053] | 292 | 12,000 / 256,223 |
+| bank-marketing | micro | 0 | 33,908 | roc_auc | 0.9474 | 0.9478 | +0.0003 [+0.0001, +0.0006] | 289 | 12,000 / 257,196 |
+| adult | micro | 0 | 36,631 | roc_auc | 0.9335 | 0.9335 | +0.0001 [-0.0002, +0.0004] | 291 | 12,000 / 260,441 |
+| house-sales | micro | 0 | 16,209 | rmse | 91105.2912 | 90862.1411 | +243.1501 [-204.3087, +765.4855] | 206 | 12,000 / 182,041 |
+| diabetes | micro | 0 | 74,485 | roc_auc | 0.7031 | 0.7043 | +0.0013 [-0.0005, +0.0031] | 306 | 30,655 / 308,767 |
