@@ -88,6 +88,7 @@ def main():
         "roc_auc": roc_auc_score(yt, proba), "log_loss": log_loss(yt, proba),
         "accuracy": accuracy_score(yt, proba > 0.5),
         "fit_wall_s": fit_wall, "fit_server_s": ft.get("fit_s"),
+        "fit_server_elapsed_s": ft.get("elapsed_s"), "fit_queue_s": ft.get("queue_wait_s"),
         "used_full_budget": (ft.get("fit_s") or 0) >= 0.95 * EFFORT_BUDGET[args.effort],
         "predict_wall_s": predict_wall,
         "fit_tokens": after_fit - meta["tokens_before"], "predict_tokens": after_pred - after_fit,

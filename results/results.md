@@ -22,6 +22,21 @@ Thinking minus standard TabPFN-4 on the same test rows. Positive gain means Thin
 | adult | mini | 0 | 36,631 | roc_auc | 0.9335 | 0.9336 | +0.0001 [-0.0002, +0.0004] | 439 | 12,000 / 382,130 |
 | diabetes | mini | 0 | 74,485 | roc_auc | 0.7031 | 0.7039 | +0.0008 [-0.0011, +0.0027] | 888 | 30,655 / 790,782 |
 
+## Flights: think harder or read more?
+
+TabPFN-4 Thinking (mini, `time_col`) on the 1M most recent flights, against door 1's standard TabPFN-4 runs, on the same 50,000 test flights.
+
+| model | ROC AUC | log loss | tokens |
+|---|---:|---:|---:|
+| standard, 1M recent (door 1) | 0.6991 | 0.5009 | see door 1 |
+| standard, 10M recent (door 1) | 0.7082 | 0.4974 | see door 1 |
+| Thinking mini, 1M recent | 0.6974 | 0.4974 | 4,997,329 |
+
+| Thinking minus | AUC [95% CI] | log loss improvement [95% CI] |
+|---|---|---|
+| standard, 1M recent (door 1) | -0.0017 [-0.0035, -0.0000] | +0.0036 [+0.0025, +0.0045] |
+| standard, 10M recent (door 1) | -0.0108 [-0.0138, -0.0079] | +0.0000 [-0.0021, +0.0022] |
+
 ## Readmission triage: route the close calls
 
 Standard risk for every patient; the share closest to the call threshold (0.2) gets the Thinking risk instead.

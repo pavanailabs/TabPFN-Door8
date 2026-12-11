@@ -1,0 +1,2 @@
+run,effort,train_rows,test_rows,roc_auc,log_loss,accuracy,fit_wall_s,fit_server_s,fit_server_elapsed_s,fit_queue_s,used_full_budget,predict_wall_s,fit_tokens,predict_tokens,compute,client,finished,tokens
+flights_mini_1000000_recent,mini,1000000,50000,0.6974063471260715,0.4973546698401352,0.76826,20658.75314116478,814.944,823.377,1.511,False,65.38648390769958,670077,4327252,Prior Labs API,arm64 18 cores 64 GB,2026-12-11T03:30:55+00:00,4997329
