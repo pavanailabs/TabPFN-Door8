@@ -89,33 +89,74 @@ def table(cmp):
     return "\n".join(lines)
 
 
-def pareto_plot(cmp):
-    if cmp.empty:
-        return
-    # relative gain so AUC and RMSE datasets share one axis
-    cmp = cmp.copy()
-    cmp["rel_gain"] = 100 * cmp["gain"] / cmp["standard"].abs()
-    agg = cmp.groupby(["dataset", "mode"]).agg(
-        rel_gain=("rel_gain", "mean"), think_tokens=("think_tokens", "mean"),
-        think_wall_s=("think_wall_s", "mean")).reset_index()
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
-    for ax, x, label in ((axes[0], "think_tokens", "tokens per run (log)"),
-                         (axes[1], "think_wall_s", "wall-clock seconds per run (log)")):
-        for mode, marker in (("micro", "o"), ("mini", "s"), ("low", "^")):
-            sub = agg[agg["mode"] == mode]
-            ax.scatter(sub[x], sub["rel_gain"], marker=marker, label=mode, s=45)
-            for _, r in sub.iterrows():
-                ax.annotate(r["dataset"], (r[x], r["rel_gain"]), fontsize=7,
-                            xytext=(4, 3), textcoords="offset points")
-        ax.axhline(0, color="grey", lw=0.8)
-        ax.set_xscale("log")
-        ax.set_xlabel(label)
-    axes[0].set_ylabel("Thinking gain over standard (% of metric)")
-    axes[0].legend(title="effort", fontsize=8)
-    fig.suptitle("What Thinking buys, and what it costs")
-    fig.tight_layout()
-    fig.savefig(FIG / "pareto.png", dpi=150)
+BLUE, ORANGE, GREY = "#257de0", "#f47230", "#666666"
+
+
+def tradeoff_plot(cmp):
+    """Gain with 95% interval (left) and tokens per run (right), split 0 only,
+    one row per dataset, flights included."""
+    rows = cmp[cmp["seed"] == 0].copy()
+    if FLIGHTS.exists():
+        f = pd.read_csv(FLIGHTS).iloc[-1]
+        d = paired_diff("binary", f["run"], DOOR1["standard, 1M recent (door 1)"])["roc_auc"]
+        std = preds(DOOR1["standard, 1M recent (door 1)"])
+        rows = pd.concat([rows, pd.DataFrame([{
+            "dataset": "flights (1M)", "mode": f["effort"], "metric": "roc_auc",
+            "standard": roc_auc_score(std.y, std.pred), "gain": d[0], "gain_lo": d[1],
+            "gain_hi": d[2], "std_tokens": 2_162_265, "think_tokens": f["tokens"]}])])
+    for c in ("gain", "gain_lo", "gain_hi"):
+        rows[c] = 100 * rows[c] / rows["standard"].abs()
+    order = (rows[rows["mode"] == "micro"].set_index("dataset")["gain"]
+             .reindex(rows["dataset"].unique()).fillna(-1).sort_values().index)
+    ypos = {d: i for i, d in enumerate(order)}
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4.6), sharey=True,
+                                   gridspec_kw={"width_ratios": [1.6, 1]})
+    for mode, color, off in (("micro", BLUE, 0.15), ("mini", ORANGE, -0.15)):
+        sub = rows[rows["mode"] == mode]
+        y = sub["dataset"].map(ypos) + off
+        ax1.errorbar(sub["gain"], y, xerr=[sub["gain"] - sub["gain_lo"], sub["gain_hi"] - sub["gain"]],
+                     fmt="o", color=color, ms=6, lw=2, capsize=0, label=f"Thinking {mode}")
+        ax2.scatter(sub["think_tokens"], y, color=color, s=40, zorder=3)
+    std = rows.drop_duplicates("dataset")
+    ax2.scatter(std["std_tokens"], std["dataset"].map(ypos), color=GREY, marker="|", s=120,
+                lw=2, label="standard", zorder=3)
+    ax1.axvline(0, color=GREY, lw=1)
+    ax1.set_yticks(range(len(order)), order)
+    ax1.set_xlabel("Thinking minus standard, % of standard\n(AUC; RMSE for house-sales, sign flipped)")
+    ax1.legend(loc="lower right", fontsize=8, frameon=False)
+    ax2.set_xscale("log")
+    ax2.set_xlabel("tokens per run (fit + predict, log)")
+    ax2.legend(loc="upper right", fontsize=8, frameon=False)
+    for ax in (ax1, ax2):
+        ax.grid(axis="x", color="#e6e6e6", lw=0.8)
+        ax.set_axisbelow(True)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+    fig.suptitle("Thinking vs standard TabPFN-4: gain with 95% interval, and token cost (split 0)",
+                 fontsize=11)
+    fig.text(0.01, 0.01, "Flights: standard is door 1's 1M-row run, charged at December 2 prices.",
+             fontsize=7, color=GREY)
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    fig.savefig(FIG / "tradeoff.png", dpi=150)
     plt.close(fig)
+
+
+def cost_section(runs, cmp):
+    """Measured charges and times, split 0. Extra tokens are Thinking minus standard."""
+    r0 = runs[runs["seed"] == 0].set_index(["dataset", "mode"])
+    c0 = cmp[cmp["seed"] == 0]
+    lines = ["## What Thinking costs (split 0, measured)", "",
+             "| dataset | effort | standard: tokens, seconds | Thinking fit: tokens, server s "
+             "| Thinking predict: tokens, s | extra tokens | gain |",
+             "|---|---|---|---|---|---:|---|"]
+    for _, c in c0.iterrows():
+        s_, t = r0.loc[(c.dataset, "standard")], r0.loc[(c.dataset, c["mode"])]
+        lines.append(
+            f"| {c.dataset} | {c['mode']} | {s_.tokens:,.0f}, {s_.fit_wall_s + s_.predict_wall_s:.0f} "
+            f"| {t.fit_tokens:,.0f}, {t.fit_server_s:.0f} | {t.predict_tokens:,.0f}, {t.predict_wall_s:.0f} "
+            f"| {t.tokens - s_.tokens:+,.0f} | {c.gain:+.4f} {c.metric} |")
+    return lines + [""]
 
 
 def flights_section():
@@ -160,10 +201,10 @@ def main():
     FIG.mkdir(parents=True, exist_ok=True)
     runs = pd.read_csv(RESULTS)
     cmp = comparisons(runs)
-    pareto_plot(cmp)
+    tradeoff_plot(cmp)
     text = ["# Results", "", "Thinking minus standard TabPFN-4 on the same test rows. "
             "Positive gain means Thinking is better (higher AUC, lower RMSE).", "",
-            table(cmp), "", *flights_section(), *triage_section()]
+            table(cmp), "", *cost_section(runs, cmp), *flights_section(), *triage_section()]
     OUT.write_text("\n".join(text))
     print("\n".join(text))
 

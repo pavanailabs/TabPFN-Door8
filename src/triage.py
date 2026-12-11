@@ -6,6 +6,7 @@ call threshold, where a better estimate can change the decision, go to a
 saved TabPFN-4 Thinking model as one batch.
 
     python src/triage.py advise data/bank-marketing.parquet --target target
+    python src/triage.py testset                  # write the held-out patients to data/
     python src/triage.py fit                      # fit and save the Thinking model (micro)
     python src/triage.py predict new.csv --share 0.1 --out decisions.csv
     python src/triage.py evaluate                 # routing curve on the test split
@@ -23,8 +24,8 @@ import pandas as pd
 from dotenv import load_dotenv
 from sklearn.metrics import roc_auc_score
 
-from sweep import (DATASETS, MODELS, PREDS, ROOT, features, load, make_model, split,
-                   thinking_fit)
+from sweep import (MODELS, PREDS, ROOT, features, load, make_model, settled_tokens, split,
+                   thinking_fit, tokens_used)
 
 NAME = "diabetes"
 SEED = 0
@@ -41,42 +42,43 @@ def connect():
 
 
 def advise(args):
-    """Rule of thumb from the sweep, plus the worst-case token cost."""
+    """Rule of thumb from the sweep, plus the token cost of each choice."""
     from tabpfn_client import estimate_cost
 
     df = pd.read_parquet(args.path) if args.path.endswith(".parquet") else pd.read_csv(args.path)
     X = df.drop(columns=[args.target])
     rows, cols = X.shape
-    y = df[args.target]
-    minority = y.value_counts(normalize=True).min() if y.nunique() <= 20 else None
-    effort = "mini" if rows > 20_000 or cols > 500 else "micro"
-    std = estimate_cost(X, X.iloc[: max(1, rows // 4)], model_version="v4").estimated_cost
+    Xt = X.iloc[: max(1, rows // 4)]
+    std = estimate_cost(X, Xt, model_version="v4").estimated_cost
     fit = estimate_cost(X, model_version="v4", operation="thinking_fit",
-                        thinking_effort=effort).estimated_cost
+                        thinking_effort="micro").estimated_cost
+    pred = estimate_cost(X, Xt, model_version="v4", operation="thinking_predict").estimated_cost
 
-    print(f"{rows:,} rows x {cols} columns"
-          + (f", minority class {minority:.1%}" if minority is not None else ""))
-    reasons = rule(rows, cols, args.group is not None)
-    verdict = "think" if reasons["think"] else "don't think"
-    print(f"verdict: {verdict}")
-    for r in reasons["why"]:
-        print(f"  - {r}")
-    print(f"standard run (25% test): {std:,} tokens; Thinking {effort} fit: up to {fit:,} tokens")
+    think, why = rule(rows, cols)
+    print(f"{rows:,} rows x {cols} columns")
+    print(f"verdict: {'think (micro)' if think else 'leave Thinking off'}")
+    for w in why:
+        print(f"  - {w}")
+    print(f"cost for a 25% test set: standard {std:,} tokens; Thinking micro fit up to "
+          f"{fit:,} (charged by fit time) + prediction {pred:,}")
 
 
-def rule(rows, cols, grouped):
-    """Filled in from results/results.md; see the README for the evidence."""
-    why = []
-    if rows < 2_000 and cols < 100:
-        why.append("small table: Thinking finished in seconds and did not beat standard")
-        return {"think": False, "why": why}
+def rule(rows, cols):
+    """What the sweep supports. Each case rests on one or two datasets."""
     if cols > 500:
-        why.append("wide table: the clearest gain in the sweep (Bioresponse, 1,776 columns)")
-    if grouped:
-        why.append("grouped rows: pass group_col so Thinking validates on unseen groups")
-    if rows > 20_000:
-        why.append("large table: micro ran out of time, use mini or more")
-    return {"think": bool(why), "why": why or ["no sign in the sweep that Thinking helps here"]}
+        return True, ["wide table: the only consistent gain in the sweep "
+                      "(Bioresponse, 1,776 columns: +0.003 AUC on 3 of 3 splits)",
+                      "micro is enough: mini gave the same result"]
+    why = ["no consistent gain at this shape in the sweep"]
+    if rows < 2_000:
+        why.append("small table: Thinking finished in under 30 s and tied standard")
+    elif rows > 500_000:
+        why.append("very large table: on 1M flights Thinking lost AUC; "
+                   "10M rows of standard context did better")
+    else:
+        why.append("mid-size tables (16k-75k rows) gained at most +0.0013 AUC")
+    why.append("if the gain is still worth testing, use micro: mini never beat it")
+    return False, why
 
 
 def fit(args):
@@ -99,10 +101,11 @@ def predict(args):
 
     connect()
     train, _ = split(load(NAME), NAME, SEED)
-    new = pd.read_csv(args.path)
-    for c in new.columns:
-        if new[c].dtype == object:
-            new[c] = new[c].astype("category")
+    cats = [c for c in train.columns if isinstance(train[c].dtype, pd.CategoricalDtype)]
+    new = pd.read_csv(args.path, index_col=0, dtype={c: str for c in cats})
+    for c in cats:
+        new[c] = new[c].astype("category")
+    before = tokens_used()
     std = make_model(NAME, "standard", SEED)
     std.fit(features(train, NAME, "standard"), train["target"].to_numpy())
     p = std.predict_proba(new.drop(columns=["patient_nbr", "target"], errors="ignore"))[:, 1]
@@ -117,6 +120,14 @@ def predict(args):
     out.to_csv(args.out)
     print(f"{len(out):,} patients, {out.call.sum():,} to call, "
           f"{(model == 'thinking').sum():,} decided by Thinking -> {args.out}")
+    print(f"tokens used: {settled_tokens(wait=5, tries=3) - before:,}")
+
+
+def testset(args):
+    _, test = split(load(NAME), NAME, SEED)
+    out = ROOT / "data/diabetes_test.csv"
+    test.to_csv(out)
+    print(f"{len(test):,} held-out patients -> {out}")
 
 
 def evaluate(args):
@@ -160,19 +171,20 @@ def main():
     a = sub.add_parser("advise")
     a.add_argument("path")
     a.add_argument("--target", required=True)
-    a.add_argument("--group")
     f = sub.add_parser("fit")
     f.add_argument("--effort", default="micro")
     r = sub.add_parser("predict")
     r.add_argument("path")
     r.add_argument("--share", type=float, default=0.1)
     r.add_argument("--out", default="decisions.csv")
+    sub.add_parser("testset")
     e = sub.add_parser("evaluate")
     e.add_argument("--effort", default="micro")
     args = p.parse_args()
     if args.cmd == "advise":
         connect()
-    {"advise": advise, "fit": fit, "predict": predict, "evaluate": evaluate}[args.cmd](args)
+    {"advise": advise, "fit": fit, "predict": predict, "testset": testset,
+     "evaluate": evaluate}[args.cmd](args)
 
 
 if __name__ == "__main__":

@@ -22,6 +22,22 @@ Thinking minus standard TabPFN-4 on the same test rows. Positive gain means Thin
 | adult | mini | 0 | 36,631 | roc_auc | 0.9335 | 0.9336 | +0.0001 [-0.0002, +0.0004] | 439 | 12,000 / 382,130 |
 | diabetes | mini | 0 | 74,485 | roc_auc | 0.7031 | 0.7039 | +0.0008 [-0.0011, +0.0027] | 888 | 30,655 / 790,782 |
 
+## What Thinking costs (split 0, measured)
+
+| dataset | effort | standard: tokens, seconds | Thinking fit: tokens, server s | Thinking predict: tokens, s | extra tokens | gain |
+|---|---|---|---|---|---:|---|
+| credit-g | micro | 12,000, 6 | 17,073, 22 | 10,893, 12 | +15,966 | +0.0043 roc_auc |
+| blood-transfusion | micro | 12,000, 5 | 13,225, 17 | 10,847, 25 | +12,072 | -0.0032 roc_auc |
+| bioresponse | micro | 12,000, 39 | 241,473, 296 | 18,359, 59 | +247,832 | +0.0031 roc_auc |
+| bank-marketing | micro | 12,000, 11 | 236,537, 289 | 20,659, 59 | +245,196 | +0.0003 roc_auc |
+| adult | micro | 12,000, 12 | 238,556, 291 | 21,885, 49 | +248,441 | +0.0001 roc_auc |
+| house-sales | micro | 12,000, 7 | 168,211, 206 | 13,830, 41 | +170,041 | +243.1501 rmse |
+| diabetes | micro | 30,655, 25 | 247,200, 306 | 61,567, 46 | +278,112 | +0.0013 roc_auc |
+| bioresponse | mini | 12,000, 39 | 242,586, 298 | 18,359, 44 | +248,945 | +0.0031 roc_auc |
+| bank-marketing | mini | 12,000, 11 | 324,038, 395 | 20,659, 34 | +332,697 | +0.0004 roc_auc |
+| adult | mini | 12,000, 12 | 360,245, 439 | 21,885, 34 | +370,130 | +0.0001 roc_auc |
+| diabetes | mini | 30,655, 25 | 729,215, 888 | 61,567, 122 | +760,127 | +0.0008 roc_auc |
+
 ## Flights: think harder or read more?
 
 TabPFN-4 Thinking (mini, `time_col`) on the 1M most recent flights, against door 1's standard TabPFN-4 runs, on the same 50,000 test flights.
