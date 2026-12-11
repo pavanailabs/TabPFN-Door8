@@ -35,6 +35,13 @@ regression), so it optimises the metric reported here.
 | diabetes readmission (grouped by patient) | 74,485 x 47 | AUC +0.0013 [-0.0005, +0.0031] | +0.0008 [-0.0011, +0.0027] |
 | US flights, 1M most recent | 1,000,000 x 10 | - | AUC -0.0017 [-0.0035, -0.0000] |
 
+![Accuracy against tokens](results/figures/pareto.png)
+
+Each line starts at standard TabPFN-4 (open circle, gain 0) and moves to
+Thinking micro, then mini where it was run. Only Bioresponse (blue) gains
+clear of noise at a moderate price; on diabetes the extra tokens of mini
+bought nothing.
+
 Full per-split tables, measured token charges and times are in
 [results/results.md](results/results.md).
 
@@ -98,7 +105,9 @@ On 24,858 held-out patients (2,814 readmitted):
   context, not the rows scored: standard on all patients 30,655 tokens,
   Thinking on the 2,486 routed patients 43,448, Thinking on all 61,567. If you
   have paid for the Thinking fit, scoring everyone with it is cheaper than
-  routing.
+  routing. The same holds at flights scale: with 1M training rows, Thinking on
+  10% of 50,000 flights is quoted at 3.97M tokens and on all of them at 4.33M
+  (free `estimate_cost` quotes).
 
 So the decision that matters is the one-off fit, not the per-row switch.
 
@@ -111,9 +120,10 @@ So the decision that matters is the one-off fit, not the per-row switch.
    was the only consistent gain here.
 3. Don't raise the effort. Mini never beat micro, including where micro used
    its whole budget.
-4. Pay for the fit once, then score everything with it. Re-scoring a subset
-   costs more than scoring all rows, because the charge follows the training
-   size.
+4. Pay for the fit once, then score everything with it. Standard on every
+   row plus Thinking on the close calls costs more than Thinking on every row,
+   because a prediction's charge follows the training size, not the rows
+   scored.
 
 `python src/triage.py advise <table> --target <column>` applies this rule to
 any table and prints the token cost of both choices (it calls the free

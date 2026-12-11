@@ -159,6 +159,41 @@ def cost_section(runs, cmp):
     return lines + [""]
 
 
+def pareto_plot(cmp):
+    """Gain against tokens per run, split 0: each dataset's path from
+    standard (gain 0) through micro to mini."""
+    rows = cmp[cmp["seed"] == 0].copy()
+    if FLIGHTS.exists():
+        f = pd.read_csv(FLIGHTS).iloc[-1]
+        d = paired_diff("binary", f["run"], DOOR1["standard, 1M recent (door 1)"])["roc_auc"]
+        std = preds(DOOR1["standard, 1M recent (door 1)"])
+        rows = pd.concat([rows, pd.DataFrame([{
+            "dataset": "flights (1M)", "mode": f["effort"], "standard": roc_auc_score(std.y, std.pred),
+            "gain": d[0], "std_tokens": 2_162_265, "think_tokens": f["tokens"]}])])
+    rows["gain"] = 100 * rows["gain"] / rows["standard"].abs()
+    fig, ax = plt.subplots(figsize=(7, 4.2))
+    for name, g in rows.groupby("dataset"):
+        g = g.set_index("mode").reindex([m for m in ("micro", "mini") if m in set(g["mode"])])
+        x = [g["std_tokens"].iloc[0], *g["think_tokens"]]
+        y = [0, *g["gain"]]
+        color = BLUE if name == "bioresponse" else GREY
+        ax.plot(x, y, "-", color=color, lw=1.5, alpha=0.9)
+        ax.scatter(x[1:], y[1:], color=color, s=30, zorder=3)
+        ax.scatter(x[:1], y[:1], facecolors="white", edgecolors=color, s=30, zorder=3)
+        ax.annotate(name, (x[-1], y[-1]), fontsize=7, color="#191919",
+                    xytext=(4, 2), textcoords="offset points")
+    ax.axhline(0, color=GREY, lw=0.8)
+    ax.set_xscale("log")
+    ax.set_xlabel("tokens per run, fit + predict (log); lines start at standard")
+    ax.set_ylabel("gain over standard, % of standard score")
+    ax.set_title("Accuracy against tokens: standard, then micro, then mini (split 0)", fontsize=10)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(FIG / "pareto.png", dpi=150)
+    plt.close(fig)
+
+
 def flights_section():
     if not FLIGHTS.exists():
         return []
@@ -202,6 +237,7 @@ def main():
     runs = pd.read_csv(RESULTS)
     cmp = comparisons(runs)
     tradeoff_plot(cmp)
+    pareto_plot(cmp)
     text = ["# Results", "", "Thinking minus standard TabPFN-4 on the same test rows. "
             "Positive gain means Thinking is better (higher AUC, lower RMSE).", "",
             table(cmp), "", *cost_section(runs, cmp), *flights_section(), *triage_section()]

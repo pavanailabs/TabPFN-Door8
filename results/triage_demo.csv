@@ -1,0 +1,2 @@
+command,patients,routed_share,routed_patients,calls,tokens,standard_tokens,thinking_tokens,thinking_all_quote
+triage.py predict data/diabetes_test.csv --share 0.1,24858,0.1,2486,2444,74103,30655,43448,61567
