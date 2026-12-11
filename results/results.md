@@ -21,3 +21,16 @@ Thinking minus standard TabPFN-4 on the same test rows. Positive gain means Thin
 | bank-marketing | mini | 0 | 33,908 | roc_auc | 0.9474 | 0.9478 | +0.0004 [+0.0001, +0.0007] | 395 | 12,000 / 344,697 |
 | adult | mini | 0 | 36,631 | roc_auc | 0.9335 | 0.9336 | +0.0001 [-0.0002, +0.0004] | 439 | 12,000 / 382,130 |
 | diabetes | mini | 0 | 74,485 | roc_auc | 0.7031 | 0.7039 | +0.0008 [-0.0011, +0.0027] | 888 | 30,655 / 790,782 |
+
+## Readmission triage: route the close calls
+
+Standard risk for every patient; the share closest to the call threshold (0.2) gets the Thinking risk instead.
+
+| share routed | patients routed | ROC AUC | calls | readmissions caught | decisions changed |
+|---:|---:|---:|---:|---:|---:|
+| 0% | 0 | 0.7031 | 2,287 | 737 | 0 |
+| 5% | 1,243 | 0.7033 | 2,393 | 771 | 318 |
+| 10% | 2,486 | 0.7035 | 2,444 | 785 | 395 |
+| 25% | 6,214 | 0.7036 | 2,469 | 795 | 434 |
+| 50% | 12,429 | 0.7038 | 2,469 | 794 | 438 |
+| 100% | 24,858 | 0.7043 | 2,469 | 794 | 438 |

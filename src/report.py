@@ -21,6 +21,12 @@ def preds(run):
     return pd.read_parquet(PREDS / f"{run}.parquet")
 
 
+FLIGHTS = ROOT / "results/flights.csv"
+TRIAGE = ROOT / "results/triage.csv"
+DOOR1 = {"standard, 1M recent (door 1)": "door1/tabpfn-4_1000000_recent",
+         "standard, 10M recent (door 1)": "door1/tabpfn-4_10000000_recent"}
+
+
 def metric_fns(task):
     if task == "binary":
         # sign so that a positive difference always means Thinking is better
@@ -112,6 +118,44 @@ def pareto_plot(cmp):
     plt.close(fig)
 
 
+def flights_section():
+    if not FLIGHTS.exists():
+        return []
+    f = pd.read_csv(FLIGHTS).iloc[-1]
+    lines = ["## Flights: think harder or read more?", "",
+             f"TabPFN-4 Thinking ({f['effort']}, `time_col`) on the 1M most recent flights, "
+             "against door 1's standard TabPFN-4 runs, on the same 50,000 test flights.", "",
+             "| model | ROC AUC | log loss | tokens |", "|---|---:|---:|---:|"]
+    t = preds(f["run"])
+    for label, run in DOOR1.items():
+        p = preds(run)
+        lines.append(f"| {label} | {roc_auc_score(p.y, p.pred):.4f} | {log_loss(p.y, p.pred):.4f} | see door 1 |")
+    lines.append(f"| Thinking {f['effort']}, 1M recent | {f['roc_auc']:.4f} | {f['log_loss']:.4f} "
+                 f"| {f['tokens']:,.0f} |")
+    lines += ["", "| Thinking minus | AUC [95% CI] | log loss improvement [95% CI] |", "|---|---|---|"]
+    for label, run in DOOR1.items():
+        d = paired_diff("binary", f["run"], run)
+        a, l = d["roc_auc"], d["log_loss"]
+        lines.append(f"| {label} | {a[0]:+.4f} [{a[1]:+.4f}, {a[2]:+.4f}] "
+                     f"| {l[0]:+.4f} [{l[1]:+.4f}, {l[2]:+.4f}] |")
+    return lines + [""]
+
+
+def triage_section():
+    if not TRIAGE.exists():
+        return []
+    c = pd.read_csv(TRIAGE)
+    lines = ["## Readmission triage: route the close calls", "",
+             "Standard risk for every patient; the share closest to the call threshold "
+             "(0.2) gets the Thinking risk instead.", "",
+             "| share routed | patients routed | ROC AUC | calls | readmissions caught | decisions changed |",
+             "|---:|---:|---:|---:|---:|---:|"]
+    for _, r in c.iterrows():
+        lines.append(f"| {r['share']:.0%} | {int(r.routed):,} | {r.roc_auc:.4f} | {int(r.calls):,} "
+                     f"| {int(r.readmissions_caught):,} | {int(r.decisions_changed):,} |")
+    return lines + [""]
+
+
 def main():
     FIG.mkdir(parents=True, exist_ok=True)
     runs = pd.read_csv(RESULTS)
@@ -119,7 +163,7 @@ def main():
     pareto_plot(cmp)
     text = ["# Results", "", "Thinking minus standard TabPFN-4 on the same test rows. "
             "Positive gain means Thinking is better (higher AUC, lower RMSE).", "",
-            table(cmp), ""]
+            table(cmp), "", *flights_section(), *triage_section()]
     OUT.write_text("\n".join(text))
     print("\n".join(text))
 
